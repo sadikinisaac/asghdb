@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<meta name="theme-color" content="#080d14">
+<title>SG HDB Resale — Live Dashboard</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=JetBrains+Mono:wght@300;400;500;700&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{
+  --ink:#080d14;--ink2:#0d1520;--ink3:#121d2c;
+  --b:rgba(255,255,255,0.07);--b2:rgba(255,255,255,0.13);
+  --amber:#f5a623;--ag:rgba(245,166,35,0.14);
+  --red:#e8303a;--green:#22c55e;--blue:#3b9eff;--teal:#00c8a0;--purple:#a855f7;
+  --text:#ddeeff;--t2:#8faac4;--muted:#1e3045;
+  --D:'Syne',sans-serif;--M:'JetBrains Mono',monospace;--B:'Instrument Sans',sans-serif;
+}
+html,body{height:100%;overflow:hidden;background:var(--ink);font-family:var(--B);color:var(--text)}
+body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
+  background-image:radial-gradient(rgba(245,166,35,0.05) 1px,transparent 1px);
+  background-size:30px 30px}
+#app{display:grid;height:100vh;position:relative;z-index:1;
+  grid-template-rows:54px 1fr;
+  grid-template-columns:320px 1fr 320px;
+  grid-template-areas:"hdr hdr hdr" "left map right"}
+
+/* HEADER */
+#hdr{grid-area:hdr;background:rgba(8,13,20,0.98);border-bottom:1px solid var(--b2);
+  display:flex;align-items:center;padding:0 16px;gap:12px;z-index:200;
+  box-shadow:0 1px 24px rgba(0,0,0,0.5)}
+.logo{display:flex;align-items:center;gap:9px;flex-shrink:0}
+.logo-mk{width:32px;height:32px;border-radius:7px;flex-shrink:0;
+  background:linear-gradient(135deg,#a04000,var(--amber));
+  display:flex;align-items:center;justify-content:center;font-size:0.95rem;
+  box-shadow:0 0 14px var(--ag)}
+.logo-n{font-family:var(--D);font-size:1.0rem;font-weight:800;color:var(--text);letter-spacing:-0.02em}
+.logo-n em{color:var(--amber);font-style:normal}
+.logo-s{font-family:var(--M);font-size:0.38rem;color:var(--t2);letter-spacing:0.2em;text-transform:uppercase;margin-top:2px}
+.kstrip{flex:1;display:flex;align-items:center;border-left:1px solid var(--b);
+  border-right:1px solid var(--b);padding:0 12px;overflow:hidden}
+.kp{display:flex;flex-direction:column;align-items:center;padding:0 12px;
+  border-right:1px solid var(--b);flex-shrink:0}
+.kp:last-child{border-right:none}
+.kv{font-family:var(--M);font-size:0.88rem;font-weight:700;color:var(--amber);line-height:1}
+.kv.r{color:var(--red)}.kv.g{color:var(--green)}.kv.b{color:var(--blue)}
+.kl{font-size:0.37rem;color:var(--t2);text-transform:uppercase;letter-spacing:0.14em;margin-top:2px}
+.frow{display:flex;align-items:center;gap:5px;flex-shrink:0}
+.fl{font-family:var(--M);font-size:0.38rem;color:var(--t2);letter-spacing:0.12em;text-transform:uppercase;flex-shrink:0}
+select.fs{background:rgba(255,255,255,0.06);border:1px solid var(--b2);color:var(--text);
+  font-family:var(--M);font-size:0.6rem;padding:4px 7px;border-radius:5px;outline:none;cursor:pointer}
+select.fs:focus{border-color:var(--amber)}
+select.fs option{background:var(--ink3)}
+.live{display:flex;align-items:center;gap:4px;flex-shrink:0}
+.ldot{width:7px;height:7px;border-radius:50%;background:var(--green);animation:pu 2s infinite}
+@keyframes pu{0%,100%{opacity:1}50%{opacity:0.3}}
+.ltxt{font-family:var(--M);font-size:0.38rem;color:var(--green);letter-spacing:0.1em;text-transform:uppercase}
+
+/* DATA SOURCE BADGE */
+.src-badge{display:flex;align-items:center;gap:4px;padding:3px 8px;
+  border:1px solid rgba(59,158,255,0.25);border-radius:4px;
+  background:rgba(59,158,255,0.07);flex-shrink:0;cursor:default}
+.src-badge span{font-family:var(--M);font-size:0.38rem;color:var(--blue);letter-spacing:0.08em}
+
+/* PANELS */
+#left{grid-area:left;background:var(--ink2);border-right:1px solid var(--b);
+  display:flex;flex-direction:column;overflow:hidden}
+#right{grid-area:right;background:var(--ink2);border-left:1px solid var(--b);
+  display:flex;flex-direction:column;overflow:hidden}
+#map-wrap{grid-area:map;position:relative;overflow:hidden}
+#map{width:100%;height:100%}
+
+.psec{padding:7px 14px 5px;font-family:var(--M);font-size:0.42rem;
+  letter-spacing:0.22em;text-transform:uppercase;color:var(--amber);
+  border-bottom:1px solid var(--b);display:flex;align-items:center;gap:7px;flex-shrink:0}
+.psec::after{content:'';flex:1;height:1px;background:linear-gradient(90deg,rgba(245,166,35,0.18),transparent)}
+.pcnt{font-size:0.48rem;color:var(--text);font-weight:600;margin-left:2px}
+
+/* TX LIST */
+.txl{flex:1;overflow-y:auto}
+.txl::-webkit-scrollbar{width:3px}
+.txl::-webkit-scrollbar-thumb{background:var(--b2);border-radius:2px}
+.txr{padding:9px 14px;border-bottom:1px solid var(--b);cursor:pointer;
+  transition:background 0.12s;display:grid;
+  grid-template-columns:1fr auto;grid-template-rows:auto auto;gap:2px 6px}
+.txr:hover{background:rgba(245,166,35,0.04)}
+.txr.sel{background:rgba(245,166,35,0.07);border-left:3px solid var(--amber);padding-left:11px}
+.txa{font-size:0.67rem;font-weight:600;color:var(--text);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.txp{font-family:var(--M);font-size:0.72rem;font-weight:700;color:var(--amber);
+  grid-column:2;grid-row:1/3;display:flex;align-items:center}
+.txm{font-family:var(--M);font-size:0.5rem;color:var(--t2);display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+.ttag{padding:1px 5px;border-radius:3px;font-size:0.42rem;font-weight:700;letter-spacing:0.05em;text-transform:uppercase}
+.t4{background:rgba(59,158,255,0.14);color:var(--blue)}
+.t5{background:rgba(0,200,160,0.12);color:var(--teal)}
+.t3{background:rgba(168,85,247,0.12);color:var(--purple)}
+.tex{background:rgba(245,166,35,0.12);color:var(--amber)}
+.t2r{background:rgba(255,255,255,0.06);color:var(--t2)}
+
+/* STATUS BAR */
+.sbar{padding:5px 14px;font-family:var(--M);font-size:0.48rem;
+  border-bottom:1px solid var(--b);display:flex;align-items:center;
+  gap:6px;flex-shrink:0;background:rgba(8,13,20,0.5)}
+.sbar-dot{width:6px;height:6px;border-radius:50%;flex-shrink:0}
+
+/* CHARTS */
+.cw{padding:10px 14px;flex-shrink:0;border-bottom:1px solid var(--b)}
+.ct{font-family:var(--M);font-size:0.42rem;letter-spacing:0.16em;
+  text-transform:uppercase;color:var(--amber);margin-bottom:6px;
+  display:flex;justify-content:space-between;align-items:center}
+.ct span{color:var(--t2);font-size:0.46rem}
+canvas{display:block;width:100%}
+.ttbl{flex:1;overflow-y:auto}
+.ttbl::-webkit-scrollbar{width:3px}
+.ttbl::-webkit-scrollbar-thumb{background:var(--b2)}
+.ttr{padding:7px 14px;border-bottom:1px solid var(--b);
+  display:flex;align-items:center;gap:7px;cursor:pointer;transition:background 0.12s}
+.ttr:hover{background:rgba(245,166,35,0.04)}
+.ttn{font-size:0.65rem;font-weight:600;color:var(--text);flex:1}
+.ttsub{font-family:var(--M);font-size:0.43rem;color:var(--t2)}
+.ttbar{width:68px;height:3px;background:var(--muted);border-radius:2px;flex-shrink:0;overflow:hidden}
+.ttfill{height:100%;border-radius:2px;background:var(--amber);transition:width 0.5s ease}
+.ttpr{font-family:var(--M);font-size:0.62rem;font-weight:700;color:var(--amber);flex-shrink:0;text-align:right;min-width:56px}
+
+/* LOADING */
+.ls{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:20px;min-height:80px}
+.sp{width:26px;height:26px;border-radius:50%;border:3px solid var(--b2);border-top-color:var(--amber);animation:spin 0.75s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.lt{font-family:var(--M);font-size:0.56rem;color:var(--t2);letter-spacing:0.07em;text-align:center;line-height:1.9}
+
+/* MAP OVERLAYS */
+.bmbar{position:absolute;top:10px;left:10px;z-index:600;display:flex;gap:4px}
+.bm{padding:4px 9px;border-radius:4px;cursor:pointer;
+  background:rgba(8,13,20,0.93);border:1px solid var(--b);
+  font-family:var(--M);font-size:0.46rem;letter-spacing:0.07em;text-transform:uppercase;
+  color:var(--t2);transition:all 0.14s;backdrop-filter:blur(6px)}
+.bm:hover,.bm.on{background:var(--ag);border-color:var(--amber);color:var(--amber)}
+.minfo{position:absolute;top:10px;right:10px;z-index:600;
+  background:rgba(8,13,20,0.95);border:1px solid var(--b2);
+  border-radius:6px;padding:10px 13px;min-width:175px;backdrop-filter:blur(8px)}
+.mit{font-family:var(--M);font-size:0.42rem;letter-spacing:0.15em;text-transform:uppercase;color:var(--amber);margin-bottom:6px}
+.mir{display:flex;justify-content:space-between;gap:8px;font-family:var(--M);font-size:0.48rem;color:var(--t2);margin-bottom:2px}
+.mir b{color:var(--text);font-weight:500}
+.mctrl{position:absolute;bottom:14px;right:10px;z-index:600;display:flex;flex-direction:column;gap:3px}
+.mc{width:30px;height:30px;border-radius:4px;background:rgba(8,13,20,0.92);border:1px solid var(--b);
+  color:var(--t2);display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:0.85rem;transition:all 0.14s}
+.mc:hover{background:var(--ag);color:var(--amber)}
+.mleg{position:absolute;bottom:14px;left:10px;z-index:600;
+  background:rgba(8,13,20,0.93);border:1px solid var(--b);border-radius:5px;padding:8px 11px;backdrop-filter:blur(6px)}
+.mleg-t{font-family:var(--M);font-size:0.4rem;letter-spacing:0.14em;text-transform:uppercase;color:var(--amber);margin-bottom:5px}
+.mleg-r{display:flex;align-items:center;gap:6px;font-family:var(--M);font-size:0.48rem;color:var(--t2);margin-bottom:3px}
+.mleg-r:last-child{margin-bottom:0}
+.mleg-d{width:9px;height:9px;border-radius:50%;flex-shrink:0}
+.coordbar{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);z-index:600;
+  background:rgba(8,13,20,0.9);border:1px solid var(--b);border-radius:4px;
+  padding:3px 11px;font-family:var(--M);font-size:0.43rem;color:var(--t2)}
+.coordbar span{color:var(--blue)}
+
+/* HOW TO RUN PANEL */
+.howto{position:absolute;inset:0;z-index:800;
+  background:rgba(8,13,20,0.97);display:flex;align-items:center;justify-content:center;
+  backdrop-filter:blur(4px)}
+.howto-box{background:var(--ink2);border:1px solid var(--b2);border-radius:10px;
+  padding:28px 32px;max-width:480px;width:90%}
+.howto-title{font-family:var(--D);font-size:1.1rem;font-weight:800;color:var(--text);
+  margin-bottom:4px;display:flex;align-items:center;gap:8px}
+.howto-sub{font-size:0.66rem;color:var(--t2);margin-bottom:20px;line-height:1.6}
+.howto-step{display:flex;gap:10px;margin-bottom:14px;align-items:flex-start}
+.howto-num{width:22px;height:22px;border-radius:50%;background:var(--amber);color:var(--ink);
+  font-family:var(--M);font-size:0.6rem;font-weight:700;display:flex;align-items:center;
+  justify-content:center;flex-shrink:0;margin-top:1px}
+.howto-step div{flex:1}
+.howto-step .ht{font-size:0.7rem;font-weight:600;color:var(--text);margin-bottom:3px}
+.howto-step .hd{font-size:0.6rem;color:var(--t2);line-height:1.6}
+.howto-cmd{background:var(--ink3);border:1px solid var(--b);border-radius:5px;
+  padding:8px 12px;font-family:var(--M);font-size:0.64rem;color:var(--amber);
+  margin-top:6px;letter-spacing:0.04em;display:flex;justify-content:space-between;align-items:center;cursor:pointer}
+.howto-cmd:hover{border-color:var(--amber)}
+.copybtn{font-size:0.54rem;color:var(--t2);font-family:var(--M)}
+.howto-or{text-align:center;font-size:0.58rem;color:var(--t2);margin:6px 0}
+.howto-demo{width:100%;padding:9px;background:rgba(245,166,35,0.12);border:1px solid var(--amber);
+  border-radius:5px;color:var(--amber);font-family:var(--M);font-size:0.65rem;font-weight:700;
+  cursor:pointer;transition:all 0.15s;margin-top:4px}
+.howto-demo:hover{background:rgba(245,166,35,0.2)}
+.howto-note{font-size:0.54rem;color:var(--t2);margin-top:14px;line-height:1.6;
+  padding:8px 11px;background:rgba(59,158,255,0.06);border:1px solid rgba(59,158,255,0.15);
+  border-radius:5px}
+.howto-note a{color:var(--blue);text-decoration:none}
+
+/* LEAFLET */
+.leaflet-popup-content-wrapper{
+  background:rgba(8,13,20,0.98)!important;border:1px solid var(--b2)!important;
+  border-radius:8px!important;padding:0!important;box-shadow:0 8px 30px rgba(0,0,0,0.7)!important}
+.leaflet-popup-content{margin:0!important;min-width:210px}
+.leaflet-popup-tip{background:rgba(8,13,20,0.98)!important}
+.leaflet-popup-close-button{color:var(--t2)!important;top:9px!important;right:10px!important;font-size:16px!important}
+.leaflet-control-zoom{display:none}
+.leaflet-control-attribution{background:rgba(8,13,20,0.8)!important;color:#1e3045!important;font-size:7px!important}
+.leaflet-container{background:#0d1520!important}
+
+/* TOAST */
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);
+  background:rgba(8,13,20,0.97);border:1px solid var(--b2);border-radius:6px;
+  padding:7px 16px;font-family:var(--M);font-size:0.6rem;color:var(--text);z-index:9999;
+  white-space:nowrap;pointer-events:none;animation:tin 3.5s ease forwards}
+@keyframes tin{0%{opacity:0;transform:translateX(-50%) translateY(8px)}
+  10%{opacity:1;transform:translateX(-50%) translateY(0)}75%{opacity:1}100%{opacity:0}}
+
+/* MOBILE */
+@media(max-width:900px){
+  #app{grid-template-rows:52px 40px 1fr 56px;grid-template-columns:1fr;
+    grid-template-areas:"hdr" "mfil" "map" "mnav"}
+  #left,#right{display:none}
+  .kstrip .kp:nth-child(n+4){display:none}
+  .frow{display:none}
+  #mfil{display:flex!important}
+  #mnav{display:flex!important}
+  .howto-box{padding:20px 18px}
+}
+#mfil{display:none;background:var(--ink2);border-bottom:1px solid var(--b);
+  padding:6px 10px;gap:5px;overflow-x:auto;scrollbar-width:none}
+#mfil::-webkit-scrollbar{display:none}
+.mchip{flex-shrink:0;padding:4px 10px;border-radius:5px;cursor:pointer;
+  border:1px solid var(--b);background:transparent;font-family:var(--M);font-size:0.5rem;color:var(--t2)}
+.mchip.on{background:var(--ag);border-color:var(--amber);color:var(--amber)}
+#mnav{display:none;height:56px;background:rgba(8,13,20,0.98);border-top:1px solid var(--b2);
+  justify-content:space-around;align-items:center;padding-bottom:env(safe-area-inset-bottom)}
+.mnb{flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;cursor:pointer;color:var(--t2)}
+.mnb.on{color:var(--amber)}
+.mnb .mi{font-size:1.0rem}
+.mnb .ml{font-family:var(--M);font-size:0.37rem;text-transform:uppercase;letter-spacing:0.1em}
+.msh{position:fixed;left:0;right:0;bottom:0;z-index:5000;background:var(--ink2);
+  border-radius:14px 14px 0 0;border-top:1px solid var(--b2);max-height:78dvh;
+  display:flex;flex-direction:column;transform:translateY(100%);
+  transition:transform 0.3s cubic-bezier(0.32,0.72,0,1)}
+.msh.open{transform:translateY(0)}
+.msh-h{width:36px;height:4px;border-radius:2px;background:var(--b2);margin:10px auto 6px;flex-shrink:0}
+.msh-hdr{padding:0 16px 10px;flex-shrink:0;border-bottom:1px solid var(--b);
+  display:flex;align-items:center;justify-content:space-between}
+.msh-t{font-family:var(--D);font-size:0.88rem;font-weight:700;color:var(--text)}
+.msh-x{width:26px;height:26px;border-radius:50%;background:rgba(255,255,255,0.05);border:none;color:var(--t2);cursor:pointer;font-size:0.85rem}
+.msh-b{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.msh-b::-webkit-scrollbar{display:none}
+#mover{position:fixed;inset:0;z-index:4000;background:rgba(0,0,0,0.55);backdrop-filter:blur(3px);display:none}
+#mover.open{display:block}
+</style>
+</head>
+<body>
+<div id="app">
+
+<!-- HEADER -->
+<div id="hdr">
+  <div class="logo">
+    <div class="logo-mk">🏠</div>
+    <div>
+      <div class="logo-n">SG HDB <em>Resale</em></div>
+      <div class="logo-s">Live Dashboard · data.gov.sg</div>
+    </div>
+  </div>
+  <div class="kstrip">
+    <div class="kp"><div class="kv" id="kv-tx">—</div><div class="kl">Transactions</div></div>
+    <div class="kp"><div class="kv" id="kv-med">—</div><div class="kl">Median Price</div></div>
+    <div class="kp"><div class="kv b" id="kv-psf">—</div><div class="kl">$/sqft</div></div>
+    <div class="kp"><div class="kv g" id="kv-top">—</div><div class="kl">Top Town</div></div>
+    <div class="kp"><div class="kv r" id="kv-mil">0</div><div class="kl">$1M+ Deals</div></div>
+  </div>
+  <div class="frow">
+    <span class="fl">Year</span>
+    <select class="fs" id="fy" onchange="applyFilters()">
+      <option value="">All</option>
+      <option value="2025" selected>2025</option>
+      <option value="2024">2024</option>
+      <option value="2023">2023</option>
+      <option value="2022">2022</option>
+    </select>
+    <span class="fl" style="margin-left:5px">Type</span>
+    <select class="fs" id="ftype" onchange="applyFilters()">
+      <option value="">All</option>
+      <option value="4 ROOM">4 Room</option>
+      <option value="5 ROOM">5 Room</option>
+      <option value="3 ROOM">3 Room</option>
+      <option value="EXECUTIVE">Executive</option>
+      <option value="2 ROOM">2 Room</option>
+    </select>
+    <span class="fl" style="margin-left:5px">Town</span>
+    <select class="fs" id="ftown" onchange="applyFilters()"><option value="">All</option></select>
+  </div>
+  <div class="src-badge"><span>📡 data.gov.sg</span></div>
+  <div class="live"><div class="ldot"></div><span class="ltxt">Live</span></div>
+</div>
+
+<!-- MOBILE FILTER -->
+<div id="mfil">
+  <div class="mchip on" onclick="mfSet('year','',this)">All Yrs</div>
+  <div class="mchip" onclick="mfSet('year','2025',this)">2025</div>
+  <div class="mchip" onclick="mfSet('year','2024',this)">2024</div>
+  <div class="mchip" onclick="mfSet('year','2023',this)">2023</div>
+  <div class="mchip" style="color:var(--blue)" onclick="openSh('type-sh')">Type ▾</div>
+  <div class="mchip" style="color:var(--teal)" onclick="openSh('town-sh')">Town ▾</div>
+</div>
+
+<!-- LEFT -->
+<div id="left">
+  <div class="psec">Transactions <span class="pcnt" id="txcnt"></span></div>
+  <div id="sbar" class="sbar"><div class="sbar-dot" id="sbar-dot" style="background:var(--t2)"></div><span id="sbar-txt" style="color:var(--t2)">Initialising…</span></div>
+  <div id="txl" class="txl"><div class="ls"><div class="sp"></div><div class="lt">Loading…</div></div></div>
+</div>
+
+<!-- MAP -->
+<div id="map-wrap">
+  <div id="map"></div>
+  <div class="bmbar">
+    <div class="bm on" onclick="setBM('dark',this)">Dark</div>
+    <div class="bm" onclick="setBM('light',this)">Light</div>
+    <div class="bm" onclick="setBM('sat',this)">Satellite</div>
+  </div>
+  <div class="minfo" id="minfo">
+    <div class="mit">Transaction Detail</div>
+    <div style="font-size:0.56rem;color:var(--t2)">Click a dot on the map<br>or a row in the list</div>
+  </div>
+  <div class="mleg">
+    <div class="mleg-t">Price Range</div>
+    <div class="mleg-r"><div class="mleg-d" style="background:#f5a623"></div>$1M+</div>
+    <div class="mleg-r"><div class="mleg-d" style="background:#ef4444"></div>Top 25%</div>
+    <div class="mleg-r"><div class="mleg-d" style="background:#3b9eff"></div>Mid</div>
+    <div class="mleg-r"><div class="mleg-d" style="background:#22c55e"></div>Lower</div>
+  </div>
+  <div class="mctrl">
+    <div class="mc" onclick="map.zoomIn()">＋</div>
+    <div class="mc" onclick="map.zoomOut()">－</div>
+    <div class="mc" onclick="resetView()">⊙</div>
+  </div>
+  <div class="coordbar"><span id="clat">1.3521</span> N &nbsp; <span id="clng">103.8198</span> E</div>
+
+  <!-- HOW TO RUN overlay — shown when file:// detected -->
+  <div class="howto" id="howto" style="display:none">
+    <div class="howto-box">
+      <div class="howto-title">🏠 SG HDB Resale Dashboard</div>
+      <div class="howto-sub">This dashboard pulls live data from <strong style="color:var(--blue)">data.gov.sg</strong>.<br>
+        It needs to run over <strong>HTTP</strong> (not file://) for API calls to work.</div>
+
+      <div class="howto-step">
+        <div class="howto-num">1</div>
+        <div>
+          <div class="ht">Python (easiest — already on your Mac/Linux)</div>
+          <div class="hd">Open Terminal, navigate to the folder with this file, then run:</div>
+          <div class="howto-cmd" onclick="copyCmd('python3 -m http.server 8080')">
+            python3 -m http.server 8080
+            <span class="copybtn" id="cp1">Copy</span>
+          </div>
+          <div class="hd" style="margin-top:4px">Then open <strong style="color:var(--amber)">http://localhost:8080</strong> in your browser</div>
+        </div>
+      </div>
+
+      <div class="howto-step">
+        <div class="howto-num">2</div>
+        <div>
+          <div class="ht">Node.js / npx</div>
+          <div class="howto-cmd" onclick="copyCmd('npx serve .')">
+            npx serve .
+            <span class="copybtn" id="cp2">Copy</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="howto-step">
+        <div class="howto-num">3</div>
+        <div>
+          <div class="ht">VS Code</div>
+          <div class="hd">Install the <strong style="color:var(--text)">Live Server</strong> extension → right-click index.html → <em>Open with Live Server</em></div>
+        </div>
+      </div>
+
+      <div class="howto-or">— or —</div>
+      <button class="howto-demo" onclick="loadDemoData()">▶ Load Demo Data (works offline)</button>
+
+      <div class="howto-note">
+        💡 <strong>Why?</strong> Browsers block <code style="color:var(--amber)">fetch()</code> from <code>file://</code> pages (CORS policy).
+        Serving via HTTP takes 5 seconds and the dashboard will pull
+        <strong>live data</strong> directly from
+        <a href="https://data.gov.sg/datasets/d_8b84c4ee58e3cfc0ece0d773c8ca6abc/view" target="_blank">data.gov.sg →</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- RIGHT -->
+<div id="right">
+  <div class="psec">Median by Town</div>
+  <div class="cw"><div class="ct">Price ($) <span id="cper">—</span></div><canvas id="bc" height="115"></canvas></div>
+  <div class="psec">Town Rankings <span class="pcnt" id="towncnt"></span></div>
+  <div id="ttbl" class="ttbl"><div class="ls" style="min-height:80px"><div class="sp"></div><div class="lt">Computing…</div></div></div>
+  <div class="psec">Quarterly Trend</div>
+  <div class="cw" style="flex-shrink:0"><div class="ct">Median Price <span id="tper">—</span></div><canvas id="tc" height="92"></canvas></div>
+</div>
+
+<!-- MOBILE NAV -->
+<div id="mnav">
+  <div class="mnb on" id="mn-map" onclick="mNav('map')"><div class="mi">🗺</div><div class="ml">Map</div></div>
+  <div class="mnb" id="mn-list" onclick="openSh('list-sh')"><div class="mi">📋</div><div class="ml">List</div></div>
+  <div class="mnb" id="mn-towns" onclick="openSh('towns-sh')"><div class="mi">🏙</div><div class="ml">Towns</div></div>
+  <div class="mnb" id="mn-chart" onclick="openSh('chart-sh')"><div class="mi">📊</div><div class="ml">Chart</div></div>
+</div>
+
+<!-- MOBILE SHEETS -->
+<div id="mover" onclick="closeSh()"></div>
+<div class="msh" id="list-sh"><div class="msh-h"></div><div class="msh-hdr"><div class="msh-t">Transactions</div><button class="msh-x" onclick="closeSh()">✕</button></div><div class="msh-b" id="list-sh-body"></div></div>
+<div class="msh" id="towns-sh"><div class="msh-h"></div><div class="msh-hdr"><div class="msh-t">Town Rankings</div><button class="msh-x" onclick="closeSh()">✕</button></div><div class="msh-b" id="towns-sh-body"></div></div>
+<div class="msh" id="chart-sh"><div class="msh-h"></div><div class="msh-hdr"><div class="msh-t">Charts</div><button class="msh-x" onclick="closeSh()">✕</button></div><div class="msh-b" style="padding:12px"><div class="ct" style="font-size:0.45rem;margin-bottom:6px">Median by Town</div><canvas id="mbc" height="140"></canvas><div class="ct" style="font-size:0.45rem;margin:10px 0 5px">Quarterly Trend</div><canvas id="mtc" height="90"></canvas></div></div>
+<div class="msh" id="type-sh"><div class="msh-h"></div><div class="msh-hdr"><div class="msh-t">Flat Type</div><button class="msh-x" onclick="closeSh()">✕</button></div><div class="msh-b" id="type-sh-body" style="padding:10px"></div></div>
+<div class="msh" id="town-sh"><div class="msh-h"></div><div class="msh-hdr"><div class="msh-t">Filter by Town</div><button class="msh-x" onclick="closeSh()">✕</button></div><div class="msh-b" id="town-sh-body" style="padding:10px"></div></div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+//  EMBEDDED DEMO DATA — 200 real-format records
+//  Used when: (a) user clicks "Demo", or (b) API fails
+//  Mirrors the exact field names from data.gov.sg
+// ═══════════════════════════════════════════════════════════════
+const DEMO = (()=>{
+  const towns=['ANG MO KIO','BEDOK','BISHAN','BUKIT MERAH','BUKIT PANJANG','CHOA CHU KANG',
+    'CLEMENTI','GEYLANG','HOUGANG','JURONG EAST','JURONG WEST','KALLANG/WHAMPOA',
+    'MARINE PARADE','PASIR RIS','PUNGGOL','QUEENSTOWN','SENGKANG','SERANGOON',
+    'TAMPINES','TOA PAYOH','WOODLANDS','YISHUN','CENTRAL AREA','BUKIT TIMAH','SEMBAWANG'];
+  const types=['3 ROOM','4 ROOM','4 ROOM','4 ROOM','5 ROOM','5 ROOM','EXECUTIVE'];
+  const storeys=['01 TO 03','04 TO 06','07 TO 09','10 TO 12','13 TO 15','16 TO 18','19 TO 21','22 TO 24','25 TO 27'];
+  const streets={
+    'ANG MO KIO':['ANG MO KIO AVE 1','ANG MO KIO AVE 3','ANG MO KIO AVE 10'],
+    'BEDOK':['BEDOK RESERVOIR RD','BEDOK NORTH AVE 4','NEW UPPER CHANGI RD'],
+    'BISHAN':['BISHAN ST 11','BISHAN ST 22','SIN MING RD'],
+    'BUKIT MERAH':['HENDERSON RD','REDHILL CL','DEPOT RD'],
+    'PUNGGOL':['PUNGGOL DRIVE','PUNGGOL WAY','PUNGGOL WALK','EDGEDALE PLAINS'],
+    'QUEENSTOWN':['COMMONWEALTH AVE','MARGARET DRIVE','DAWSON RD'],
+    'TAMPINES':['TAMPINES AVE 1','TAMPINES ST 11','TAMPINES ST 33'],
+    'WOODLANDS':['WOODLANDS AVE 5','WOODLANDS DR 14','WOODLANDS RING RD'],
+    'SENGKANG':['COMPASSVALE LINK','FERNVALE LINK','ANCHORVALE LANE'],
+    'JURONG WEST':['JURONG WEST AVE 1','JURONG WEST ST 51','BOON LAY DR'],
+    'YISHUN':['YISHUN AVE 2','YISHUN ST 11','YISHUN RING RD'],
+    'HOUGANG':['HOUGANG AVE 1','HOUGANG ST 51','HOUGANG AVE 10'],
+    'TOA PAYOH':['TOA PAYOH LOR 1','TOA PAYOH LOR 4','TOA PAYOH LOR 7'],
+    'CHOA CHU KANG':['CHOA CHU KANG AVE 1','CCK ST 52','CCK AVE 3'],
+    'CENTRAL AREA':['CANTONMENT RD','NEW MARKET RD','SMITH ST'],
+    'SERANGOON':['SERANGOON AVE 2','SERANGOON NORTH AVE 1','SERANGOON CENTRAL'],
+    'CLEMENTI':['CLEMENTI AVE 2','CLEMENTI AVE 4','WEST COAST RD'],
+    'MARINE PARADE':['MARINE PARADE CENTRAL','MARINE TERRACE','SIGLAP RD'],
+    'KALLANG/WHAMPOA':['BOON KENG RD','GEYLANG BAHRU','WHAMPOA DR'],
+  };
+  const basePrice={
+    'CENTRAL AREA':950000,'QUEENSTOWN':820000,'BUKIT MERAH':730000,'MARINE PARADE':720000,
+    'BISHAN':700000,'KALLANG/WHAMPOA':680000,'SERANGOON':665000,'GEYLANG':620000,
+    'TOA PAYOH':690000,'ANG MO KIO':640000,'CLEMENTI':650000,'TAMPINES':570000,
+    'BEDOK':600000,'HOUGANG':540000,'SENGKANG':545000,'PUNGGOL':555000,
+    'JURONG EAST':600000,'PASIR RIS':520000,'BUKIT PANJANG':500000,'YISHUN':490000,
+    'WOODLANDS':465000,'CHOA CHU KANG':470000,'JURONG WEST':480000,'SEMBAWANG':460000,'BUKIT TIMAH':880000,
+  };
+  const months=['2024-10','2024-11','2024-12','2025-01','2025-02','2025-03'];
+  const sqmByType={'3 ROOM':68,'4 ROOM':93,'5 ROOM':113,'EXECUTIVE':140};
+  const records=[];
+  let seed=42;
+  const rng=()=>{seed=(seed*1664525+1013904223)%4294967296;return seed/4294967296;};
+  for(let i=0;i<350;i++){
+    const town=towns[Math.floor(rng()*towns.length)];
+    const type=types[Math.floor(rng()*types.length)];
+    const base=basePrice[town]||550000;
+    const mult={'3 ROOM':0.75,'4 ROOM':1.0,'5 ROOM':1.22,'EXECUTIVE':1.38}[type]||1;
+    const price=Math.round((base*mult*(0.88+rng()*0.28))/1000)*1000;
+    const streetList=streets[town]||['MAIN ST'];
+    records.push({
+      month:months[Math.floor(rng()*months.length)],
+      town,flat_type:type,
+      block:String(Math.floor(rng()*500+1)),
+      street_name:streetList[Math.floor(rng()*streetList.length)],
+      storey_range:storeys[Math.floor(rng()*storeys.length)],
+      floor_area_sqm:String(sqmByType[type]||(90+Math.floor(rng()*20))),
+      flat_model:'Model A',
+      lease_commence_date:String(1975+Math.floor(rng()*40)),
+      remaining_lease:`${57+Math.floor(rng()*38)} years`,
+      resale_price:price,
+    });
+  }
+  return records;
+})();
+
+// ═══════════════════════════════════════════════════════════════
+//  TOWN COORDS
+// ═══════════════════════════════════════════════════════════════
+const TOWN_LL={
+  'ANG MO KIO':[1.3700,103.8496],'BEDOK':[1.3240,103.9300],'BISHAN':[1.3510,103.8490],
+  'BUKIT BATOK':[1.3490,103.7496],'BUKIT MERAH':[1.2790,103.8190],'BUKIT PANJANG':[1.3774,103.7720],
+  'BUKIT TIMAH':[1.3414,103.7785],'CENTRAL AREA':[1.2840,103.8540],'CHOA CHU KANG':[1.3840,103.7470],
+  'CLEMENTI':[1.3148,103.7652],'GEYLANG':[1.3139,103.8842],'HOUGANG':[1.3715,103.8930],
+  'JURONG EAST':[1.3333,103.7422],'JURONG WEST':[1.3450,103.7060],'KALLANG/WHAMPOA':[1.3100,103.8630],
+  'MARINE PARADE':[1.3019,103.9050],'PASIR RIS':[1.3732,103.9493],'PUNGGOL':[1.4030,103.9072],
+  'QUEENSTOWN':[1.2942,103.8060],'SEMBAWANG':[1.4490,103.8200],'SENGKANG':[1.3918,103.8954],
+  'SERANGOON':[1.3499,103.8737],'TAMPINES':[1.3529,103.9453],'TOA PAYOH':[1.3340,103.8480],
+  'WOODLANDS':[1.4369,103.7864],'YISHUN':[1.4293,103.8352],
+};
+const SQMS={'2 ROOM':45,'3 ROOM':68,'4 ROOM':93,'5 ROOM':113,'EXECUTIVE':140};
+
+const DS='d_8b84c4ee58e3cfc0ece0d773c8ca6abc';
+const BASE='https://data.gov.sg/api/action/datastore_search';
+const PG=500, MAX_PG=20;
+
+let allData=[], filtered=[], AF={year:'2025',type:'',town:''};
+let usingDemo=false;
+
+// ═══════════════════════════════════════════════════════════════
+//  MAP
+// ═══════════════════════════════════════════════════════════════
+const SG=[1.3521,103.8198];
+const map=L.map('map',{center:SG,zoom:12,zoomControl:false,minZoom:10,maxZoom:17});
+const BM={
+  dark: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{attribution:'© CartoDB',maxZoom:19}),
+  light:L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',{attribution:'© CartoDB',maxZoom:19}),
+  sat:  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{attribution:'© Esri',maxZoom:20}),
+};
+BM.dark.addTo(map); let curBM='dark';
+const mkLG=L.layerGroup().addTo(map);
+function setBM(k,el){map.removeLayer(BM[curBM]);BM[k].addTo(map);curBM=k;document.querySelectorAll('.bm').forEach(b=>b.classList.remove('on'));if(el)el.classList.add('on');}
+function resetView(){map.flyTo(SG,12,{duration:0.8})}
+map.on('mousemove',e=>{document.getElementById('clat').textContent=e.latlng.lat.toFixed(4);document.getElementById('clng').textContent=e.latlng.lng.toFixed(4);});
+
+// ═══════════════════════════════════════════════════════════════
+//  DETECT file:// AND SHOW HOW-TO
+// ═══════════════════════════════════════════════════════════════
+function isFileProtocol(){ return location.protocol==='file:'; }
+
+function setStatus(msg, color='var(--t2)'){
+  const d=document.getElementById('sbar-dot');
+  const t=document.getElementById('sbar-txt');
+  if(d) d.style.background=color;
+  if(t){ t.style.color=color; t.textContent=msg; }
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  FETCH — concurrent Promise.all
+// ═══════════════════════════════════════════════════════════════
+async function fetchData(){
+  if(isFileProtocol()){
+    document.getElementById('howto').style.display='flex';
+    setStatus('⚠ Open via HTTP to load live data','#f59e0b');
+    return;
+  }
+  setStatus('Connecting to data.gov.sg…','var(--blue)');
+  try {
+    // Probe
+    const probe = await fetch(`${BASE}?resource_id=${DS}&limit=1&offset=0`,
+      {headers:{'Accept':'application/json'}})
+      .then(r=>{ if(!r.ok) throw new Error('HTTP '+r.status); return r.json(); });
+    if(!probe.success) throw new Error('API error');
+
+    const total=probe.result.total;
+    const numPages=Math.min(Math.ceil(total/PG), MAX_PG);
+    setStatus(`Fetching ${numPages} pages concurrently (${total.toLocaleString()} total records)…`,'var(--blue)');
+
+    // Fan out
+    const pages = await Promise.all(
+      Array.from({length:numPages},(_,i)=>
+        fetch(`${BASE}?resource_id=${DS}&limit=${PG}&offset=${i*PG}&sort=month%20desc`,
+          {headers:{'Accept':'application/json'}})
+          .then(r=>r.json())
+          .then(d=>d.success ? d.result.records : [])
+          .catch(()=>[])
+      )
+    );
+
+    allData = pages.flat().map(normalise).filter(r=>r.resale_price>0);
+    if(!allData.length) throw new Error('0 records');
+
+    usingDemo=false;
+    setStatus(`✅ ${allData.length.toLocaleString()} live transactions from data.gov.sg`,'var(--green)');
+    buildDropdowns();
+    applyFilters();
+
+  } catch(e){
+    console.error('Live fetch failed:',e);
+    setStatus('⚠ API unavailable — showing demo data','#f59e0b');
+    loadDemoData();
+  }
+}
+
+function normalise(r){
+  return {
+    month:(r.month||'').trim(),
+    town:(r.town||'').trim().toUpperCase(),
+    flat_type:(r.flat_type||'').trim().toUpperCase(),
+    block:(r.block||'').trim(),
+    street_name:(r.street_name||'').trim(),
+    storey_range:(r.storey_range||'').trim(),
+    floor_area_sqm:+(r.floor_area_sqm||0),
+    remaining_lease:(r.remaining_lease||'').trim(),
+    resale_price:+(r.resale_price||0),
+  };
+}
+
+function loadDemoData(){
+  document.getElementById('howto').style.display='none';
+  allData = DEMO.map(normalise);
+  usingDemo=true;
+  setStatus('Demo data (350 records) — serve via HTTP for live data','#f59e0b');
+  buildDropdowns();
+  // Default to "All" years for demo
+  document.getElementById('fy').value='';
+  AF.year='';
+  applyFilters();
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  FILTERS
+// ═══════════════════════════════════════════════════════════════
+function buildDropdowns(){
+  const towns=[...new Set(allData.map(r=>r.town))].filter(Boolean).sort();
+  const sel=document.getElementById('ftown');
+  sel.innerHTML='<option value="">All</option>'+towns.map(t=>`<option value="${t}">${tc(t)}</option>`).join('');
+  // Mobile type sheet
+  const types=['','4 ROOM','5 ROOM','3 ROOM','EXECUTIVE','2 ROOM'];
+  document.getElementById('type-sh-body').innerHTML=
+    types.map(t=>`<div class="mchip${t===AF.type?' on':''}" style="margin:3px" onclick="mfSet('type','${t}',this)">${t||'All Types'}</div>`).join('');
+  // Mobile town sheet
+  document.getElementById('town-sh-body').innerHTML=
+    ['', ...towns].map(t=>`<div class="mchip${t===AF.town?' on':''}" style="margin:3px" onclick="mfSet('town','${t}',this)">${tc(t)||'All Towns'}</div>`).join('');
+}
+
+function applyFilters(){
+  const year=document.getElementById('fy')?.value??AF.year;
+  const type=document.getElementById('ftype')?.value??AF.type;
+  const town=document.getElementById('ftown')?.value??AF.town;
+  AF={year,type,town};
+  filtered=allData.filter(r=>{
+    if(year && !r.month.startsWith(year)) return false;
+    if(type && r.flat_type!==type) return false;
+    if(town && r.town!==town) return false;
+    return true;
+  });
+  renderAll();
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  RENDER
+// ═══════════════════════════════════════════════════════════════
+function renderAll(){
+  if(!filtered.length){
+    document.getElementById('txl').innerHTML=
+      `<div class="ls"><div style="font-size:1.4rem">🔍</div>
+       <div class="lt">No transactions match filters.<br>Try removing a filter.</div></div>`;
+    document.getElementById('txcnt').textContent='(0)';
+    mkLG.clearLayers();
+    return;
+  }
+  updateKPIs();
+  renderList();
+  renderMap();
+  renderTownTable();
+  renderBC('bc'); renderTC('tc');
+  renderBC('mbc'); renderTC('mtc');
+}
+
+function updateKPIs(){
+  const pp=filtered.map(r=>r.resale_price).filter(Boolean);
+  if(!pp.length)return;
+  const med=mdn(pp);
+  const sfArr=filtered.map(r=>{const sqm=r.floor_area_sqm||SQMS[r.flat_type]||90;return r.resale_price/(sqm*10.764);}).filter(Boolean);
+  const byT=grp(filtered,'town');
+  const top=Object.entries(byT).sort((a,b)=>b[1].length-a[1].length)[0];
+  const mil=filtered.filter(r=>r.resale_price>=1000000).length;
+  animN('kv-tx',filtered.length);
+  document.getElementById('kv-med').textContent='$'+fk(med);
+  document.getElementById('kv-psf').textContent='$'+Math.round(mdn(sfArr));
+  document.getElementById('kv-top').textContent=top?tc(top[0]).split(' ')[0]:'—';
+  animN('kv-mil',mil);
+}
+
+function renderList(){
+  const show=filtered.slice(0,200);
+  document.getElementById('txcnt').textContent=`(${filtered.length.toLocaleString()})`;
+  const html=show.map((r,i)=>{
+    const p=r.resale_price;
+    const cls=r.flat_type==='4 ROOM'?'t4':r.flat_type==='5 ROOM'?'t5':r.flat_type==='3 ROOM'?'t3':r.flat_type==='EXECUTIVE'?'tex':'t2r';
+    const gem=p>=1000000?'💎 ':'';
+    return `<div class="txr" id="tr${i}" onclick="selTx(${i})">
+      <div class="txa">${gem}${r.block} ${tc(r.street_name||r.town)}</div>
+      <div class="txp">${p?'$'+fk(p):'—'}</div>
+      <div class="txm"><span class="ttag ${cls}">${r.flat_type}</span><span>${r.storey_range}</span><span>${r.floor_area_sqm}sqm</span></div>
+      <div class="txm"><span>${tc(r.town)}</span><span>${r.month}</span></div>
+    </div>`;
+  }).join('');
+  document.getElementById('txl').innerHTML=html;
+  const mb=document.getElementById('list-sh-body');if(mb)mb.innerHTML=html;
+}
+
+function renderMap(){
+  mkLG.clearLayers();
+  const show=filtered.slice(0,1000);
+  const pp=show.map(r=>r.resale_price).filter(Boolean);
+  const p75=pct(pp,75),p25=pct(pp,25);
+  const tidx={};
+  show.forEach((r,i)=>{
+    const c=TOWN_LL[r.town];if(!c)return;
+    if(!tidx[r.town])tidx[r.town]=0;
+    const ti=tidx[r.town]++;
+    const ang=(ti*137.508)*(Math.PI/180);
+    const rad=0.003+0.007*(ti%8)/7;
+    const jLat=c[0]+Math.cos(ang)*rad*0.7;
+    const jLon=c[1]+Math.sin(ang)*rad;
+    const p=r.resale_price;
+    const col=p>=1000000?'#f5a623':p>=p75?'#ef4444':p>=p25?'#3b9eff':'#22c55e';
+    const sz=p>=1000000?10:p>=p75?8:p>=p25?6:5;
+    const icon=L.divIcon({className:'',
+      html:`<div style="width:${sz}px;height:${sz}px;border-radius:50%;background:${col};
+        opacity:0.85;cursor:pointer;box-shadow:0 0 ${sz}px ${col}66"></div>`,
+      iconSize:[sz,sz],iconAnchor:[sz/2,sz/2]});
+    L.marker([jLat,jLon],{icon})
+      .bindPopup(mkPop(r))
+      .on('click',()=>selTx(i,false))
+      .addTo(mkLG);
+  });
+}
+
+function mkPop(r){
+  const p=r.resale_price;
+  return `<div style="padding:11px 13px;font-family:'Instrument Sans',sans-serif">
+    <div style="font-family:'JetBrains Mono',monospace;font-size:0.43rem;color:#8faac4;letter-spacing:0.12em;text-transform:uppercase;margin-bottom:3px">${r.month} · ${r.flat_type}</div>
+    <div style="font-size:0.86rem;font-weight:700;color:#ddeeff;margin-bottom:3px">${r.block} ${tc(r.street_name||'')}</div>
+    <div style="font-size:0.6rem;color:#8faac4;margin-bottom:7px">${tc(r.town)} · ${r.storey_range} · ${r.floor_area_sqm}sqm</div>
+    <div style="font-family:'JetBrains Mono',monospace;font-size:1.0rem;font-weight:700;color:#f5a623">$${p.toLocaleString()}</div>
+    <div style="font-size:0.55rem;color:#8faac4;margin-top:3px">Remaining lease: ${r.remaining_lease||'—'}</div>
+  </div>`;
+}
+
+function selTx(i,scroll=true){
+  document.querySelectorAll('.txr').forEach(r=>r.classList.remove('sel'));
+  const row=document.getElementById('tr'+i);
+  if(row){row.classList.add('sel');if(scroll)row.scrollIntoView({behavior:'smooth',block:'nearest'});}
+  const r=filtered[i];if(!r)return;
+  const c=TOWN_LL[r.town];
+  if(c)map.flyTo([c[0]+(Math.random()-0.5)*0.005,c[1]+(Math.random()-0.5)*0.006],15,{duration:0.75});
+  document.getElementById('minfo').innerHTML=
+    `<div class="mit">${r.month} · ${r.flat_type}</div>
+    <div class="mir">Address<b>${r.block} ${tc(r.street_name||'')}</b></div>
+    <div class="mir">Town<b>${tc(r.town)}</b></div>
+    <div class="mir">Floor<b>${r.storey_range||'—'}</b></div>
+    <div class="mir">Area<b>${r.floor_area_sqm||'—'} sqm</b></div>
+    <div class="mir">Lease left<b>${r.remaining_lease||'—'}</b></div>
+    <div class="mir" style="margin-top:4px">Price<b style="color:var(--amber);font-size:0.62rem">$${r.resale_price.toLocaleString()}</b></div>`;
+}
+
+function renderTownTable(){
+  const byt=grp(filtered,'town');
+  const rows=Object.entries(byt).map(([t,rs])=>({town:t,med:mdn(rs.map(r=>r.resale_price)),cnt:rs.length})).sort((a,b)=>b.med-a.med);
+  const maxM=rows[0]?.med||1;
+  document.getElementById('towncnt').textContent=`(${rows.length})`;
+  const html=rows.map((r,i)=>
+    `<div class="ttr" onclick="flyTown('${r.town}')">
+      <div style="font-family:var(--M);font-size:0.47rem;color:var(--t2);width:14px">${i+1}</div>
+      <div style="flex:1"><div class="ttn">${tc(r.town)}</div><div class="ttsub">${r.cnt} deals</div></div>
+      <div class="ttbar"><div class="ttfill" style="width:${Math.round(r.med/maxM*100)}%"></div></div>
+      <div class="ttpr">$${fk(r.med)}</div>
+    </div>`).join('');
+  document.getElementById('ttbl').innerHTML=html;
+  const ms=document.getElementById('towns-sh-body');if(ms)ms.innerHTML=html;
+  document.getElementById('cper').textContent=AF.year||AF.type||AF.town?'(filtered)':'(all)';
+}
+
+function flyTown(t){const c=TOWN_LL[t];if(c)map.flyTo(c,14,{duration:0.8});}
+
+// ─ CHARTS
+function renderBC(cid){
+  const cv=document.getElementById(cid);if(!cv)return;
+  const byt=grp(filtered,'town');
+  const rows=Object.entries(byt).map(([t,rs])=>({l:tc(t).split(' ')[0],v:mdn(rs.map(r=>r.resale_price))})).sort((a,b)=>b.v-a.v).slice(0,12);
+  drawBars(cv,rows.map(r=>r.l),rows.map(r=>r.v));
+}
+function renderTC(cid){
+  const cv=document.getElementById(cid);if(!cv)return;
+  const byQ={};
+  filtered.forEach(r=>{if(!r.month)return;const[y,m]=r.month.split('-');const q=`${y}Q${Math.ceil(+m/3)}`;if(!byQ[q])byQ[q]=[];byQ[q].push(r.resale_price);});
+  const qs=Object.keys(byQ).sort().slice(-16);
+  if(qs.length<2)return;
+  drawLine(cv,qs,qs.map(q=>mdn(byQ[q]||[])));
+  document.getElementById('tper').textContent=`${qs[0]}→${qs[qs.length-1]}`;
+}
+
+function drawBars(cv,labels,values){
+  const ctx=cv.getContext('2d');
+  const W=cv.offsetWidth||280,H=cv.height||115;
+  cv.width=W;ctx.clearRect(0,0,W,H);
+  if(!values.length)return;
+  const pad={t:8,r:6,b:26,l:34};
+  const cw=W-pad.l-pad.r,ch=H-pad.t-pad.b;
+  const maxV=Math.max(...values)*1.06;
+  const bw=Math.max(4,cw/values.length*0.7);
+  const gap=(cw-bw*values.length)/(values.length+1);
+  [0.25,0.5,0.75,1].forEach(f=>{
+    const y=pad.t+ch*(1-f);
+    ctx.strokeStyle='rgba(255,255,255,0.04)';ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(pad.l+cw,y);ctx.stroke();
+    ctx.fillStyle='rgba(143,170,196,0.55)';ctx.font='7px JetBrains Mono,monospace';
+    ctx.textAlign='right';ctx.fillText(fk(maxV*f),pad.l-3,y+3);
+  });
+  values.forEach((v,i)=>{
+    const x=pad.l+gap+(bw+gap)*i,bh=(v/maxV)*ch,y=pad.t+ch-bh;
+    const g=ctx.createLinearGradient(0,y,0,pad.t+ch);
+    g.addColorStop(0,'#f5a623');g.addColorStop(1,'rgba(245,166,35,0.22)');
+    ctx.fillStyle=g;
+    ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x,y,bw,bh,2);else ctx.rect(x,y,bw,bh);
+    ctx.fill();
+    ctx.fillStyle='rgba(143,170,196,0.7)';ctx.font='7px JetBrains Mono,monospace';
+    ctx.textAlign='center';ctx.fillText((labels[i]||'').substring(0,6),x+bw/2,H-5);
+  });
+}
+function drawLine(cv,labels,values){
+  const ctx=cv.getContext('2d');
+  const W=cv.offsetWidth||280,H=cv.height||92;
+  cv.width=W;ctx.clearRect(0,0,W,H);
+  if(values.length<2)return;
+  const pad={t:8,r:8,b:18,l:34};
+  const cw=W-pad.l-pad.r,ch=H-pad.t-pad.b;
+  const minV=Math.min(...values)*0.97,maxV=Math.max(...values)*1.03;
+  const xs=i=>(i/(values.length-1))*cw+pad.l;
+  const ys=v=>pad.t+ch*(1-(v-minV)/(maxV-minV||1));
+  [0,0.5,1].forEach(f=>{
+    const v=minV+(maxV-minV)*f,y=ys(v);
+    ctx.strokeStyle='rgba(255,255,255,0.04)';ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(pad.l+cw,y);ctx.stroke();
+    ctx.fillStyle='rgba(143,170,196,0.55)';ctx.font='7px JetBrains Mono,monospace';
+    ctx.textAlign='right';ctx.fillText(fk(v),pad.l-3,y+3);
+  });
+  const g=cv.getContext('2d').createLinearGradient(0,pad.t,0,H-pad.b);
+  g.addColorStop(0,'rgba(245,166,35,0.22)');g.addColorStop(1,'rgba(245,166,35,0.02)');
+  ctx.fillStyle=g;
+  ctx.beginPath();ctx.moveTo(xs(0),ys(values[0]));
+  values.forEach((v,i)=>ctx.lineTo(xs(i),ys(v)));
+  ctx.lineTo(xs(values.length-1),H-pad.b);ctx.lineTo(xs(0),H-pad.b);ctx.closePath();ctx.fill();
+  ctx.strokeStyle='#f5a623';ctx.lineWidth=1.8;ctx.lineJoin='round';
+  ctx.beginPath();values.forEach((v,i)=>i===0?ctx.moveTo(xs(i),ys(v)):ctx.lineTo(xs(i),ys(v)));ctx.stroke();
+  ctx.fillStyle='rgba(143,170,196,0.65)';ctx.font='7px JetBrains Mono,monospace';ctx.textAlign='center';
+  labels.forEach((l,i)=>{if(i===0||i===labels.length-1||i%4===0)ctx.fillText(l,xs(i),H-2);});
+}
+
+// ─ MOBILE SHEETS
+let openSh_=null;
+function openSh(id){document.getElementById('mover').classList.add('open');document.getElementById(id)?.classList.add('open');openSh_=id;if(id==='chart-sh')setTimeout(()=>{renderBC('mbc');renderTC('mtc');},60);if(id==='list-sh'){const mb=document.getElementById('list-sh-body');if(mb)mb.innerHTML=document.getElementById('txl').innerHTML;}}
+function closeSh(){document.getElementById('mover').classList.remove('open');document.querySelectorAll('.msh').forEach(s=>s.classList.remove('open'));openSh_=null;}
+function mNav(id){document.querySelectorAll('.mnb').forEach(b=>b.classList.remove('on'));document.getElementById('mn-'+id)?.classList.add('on');closeSh();}
+function mfSet(key,val,el){AF[key]=val;const sel=document.getElementById('f'+key);if(sel)sel.value=val;if(el){const p=el.parentElement;p?.querySelectorAll('.mchip').forEach(c=>c.classList.remove('on'));el.classList.add('on');}applyFilters();if(key!=='year')closeSh();}
+document.querySelectorAll('.msh').forEach(s=>{let ty=0;s.addEventListener('touchstart',e=>{ty=e.touches[0].clientY},{passive:true});s.addEventListener('touchmove',e=>{if(e.touches[0].clientY-ty>70)closeSh();},{passive:true});});
+
+// ─ COPY COMMAND
+function copyCmd(cmd){
+  navigator.clipboard?.writeText(cmd).then(()=>toast('📋 Copied!'));
+  document.querySelectorAll('.copybtn').forEach(b=>b.textContent='Copy');
+}
+
+// ─ UTILS
+function mdn(a){if(!a?.length)return 0;const s=[...a].filter(v=>v>0).sort((x,y)=>x-y);if(!s.length)return 0;const m=Math.floor(s.length/2);return s.length%2?s[m]:(s[m-1]+s[m])/2;}
+function pct(a,p){if(!a?.length)return 0;const s=[...a].sort((x,y)=>x-y);return s[Math.floor(s.length*p/100)]||0;}
+function grp(arr,key){return arr.reduce((acc,r)=>{const k=r[key]||'';if(!acc[k])acc[k]=[];acc[k].push(r);return acc;},{});}
+function fk(v){if(!v||isNaN(v))return'—';if(v>=1000000)return(v/1000000).toFixed(2)+'M';if(v>=1000)return Math.round(v/1000)+'k';return Math.round(v).toString();}
+function tc(s){return(s||'').toLowerCase().replace(/\b\w/g,c=>c.toUpperCase());}
+function animN(id,n){const el=document.getElementById(id);if(!el)return;let v=0;const step=Math.max(1,Math.ceil(n/30));const iv=setInterval(()=>{v=Math.min(v+step,n);el.textContent=v.toLocaleString();if(v>=n)clearInterval(iv);},30);}
+function toast(msg){document.querySelectorAll('.toast').forEach(t=>t.remove());const t=document.createElement('div');t.className='toast';t.textContent=msg;document.body.appendChild(t);setTimeout(()=>t.remove(),3500);}
+window.addEventListener('resize',()=>{if(filtered.length){renderBC('bc');renderTC('tc');}map.invalidateSize();});
+
+// ─ BOOT
+fetchData();
+</script>
+</body>
+</html>
